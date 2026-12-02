@@ -759,7 +759,10 @@ then use the following address:
       try:
         self.transport.open_udp(port)
       except error as e:
-        self.log('frames: none, cannot send to UDP port %d: %s' % (port, e))
+        if self.transport.kind == 'websocket':
+          self.log('frames: none: %s' % e)
+        else:
+          self.log('frames: none, cannot send to UDP port %d: %s' % (port, e))
         self.sendframe = None
         self.udpsockcounter = self.NEVER_SENT
       else:
@@ -770,6 +773,8 @@ then use the following address:
           self.dyncompress = None
         if self.transport.udp_kind == 'udp-over-udp':
           self.log('frames: in the stream over UDP')
+        elif self.transport.udp_kind == 'webrtc':
+          self.log('frames: over the WebRTC data channel')
         else:
           dest = getattr(self.transport, 'udppeer', None) or (None, port)
           if dest[0] in (None, self.addr[0]):
@@ -1144,6 +1149,33 @@ def opentcpsocket(port=None):
       addsocket('UDP', u, udpsocket_handler)
   return s
 
+def openwebsocket(port=None):
+  # The HTML5 clients connect here, with WebSockets and WebRTC instead
+  # of TCP and UDP.  This needs the html5 driver (see html5server.py);
+  # without it, there is just no such port.
+  port = port or PORTS.get('WEBSOCKET', None)
+  s = findsocket('WEBSOCKET')
+  if s is None:
+    try:
+      import html5server
+    except ImportError:
+      return None
+    try:
+      s = html5server.Hub(port)
+    except error as e:
+      print(str(e), file=sys.stderr)
+      return None
+
+    def websocket_handler(s=s):
+      for transport in s.accept():
+        if game is None:
+          transport.close()
+        else:
+          game.newclient(transport, transport.getpeername(), 'WebSocket')
+
+    addsocket('WEBSOCKET', s, websocket_handler)
+  return s
+
 def openpingsocket(only_port=None):
   only_port = only_port or PORTS.get('PING', None)
   s = findsocket('PING')
@@ -1181,8 +1213,8 @@ def openhttpsocket(ServerClass=None, HandlerClass=None,
       import javaserver
       from httpserver import MiniHandler as HandlerClass
     # The server listens on all interfaces: the web client of the game
-    # (the Java applet) is for everybody.  The control page is not: see
-    # httpserver.register().
+    # (the HTML5 client or the Java applet) is for everybody.  The
+    # control page is not: see httpserver.register().
     server_address = ('', port or 8000)
     try:
       httpd = ServerClass(server_address, HandlerClass)
@@ -1227,6 +1259,7 @@ class Game:
     stdlog.timestamps()
     s = opentcpsocket()
     self.address = HOSTNAME, socketports[s]
+    openwebsocket()
     self.nextframe = monotonic()
     clearsprites()
     game = self
@@ -1244,6 +1277,9 @@ class Game:
     if hs:
       print('HTTP server: http://%s:%d' % (
         self.address[0], displaysockport(hs)))
+    ws = findsocket('WEBSOCKET')
+    if ws:
+      print('HTML5 clients: WebSocket port %d' % displaysockport(ws))
 
     try:
       from localmsg import autonotify
@@ -1415,6 +1451,7 @@ def mainloop():
       u.close()
     removesocket('UDP')
     removesocket('LISTEN')
+    removesocket('WEBSOCKET')
     removesocket('PING')
     if interrupted:
       # Ctrl-C: stop now, the clients see that the server is gone
