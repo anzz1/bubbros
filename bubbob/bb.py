@@ -246,6 +246,10 @@ def parse_cmdline(argv):
         print('  --port LISTEN=#      tcp and udp, the game server, both must be free', file=sys.stderr)
         print('                         (default: chosen by the system)', file=sys.stderr)
         print('  --port HTTP=#        tcp, the http server (default: 8000 or next free one)', file=sys.stderr)
+        print('  --port WEBSOCKET=#   tcp, for the HTML5 clients (default: chosen by the', file=sys.stderr)
+        print('                         system; needs the html5 driver)', file=sys.stderr)
+        print('  --port WEBRTC=#      udp, for the HTML5 clients: the first of 32 ports', file=sys.stderr)
+        print('                         (default: chosen by the system)', file=sys.stderr)
         print('  -h   --help          display this text', file=sys.stderr)
         #print >> sys.stderr, '  -rxxx record the game in file xxx'
         sys.exit(1)
@@ -303,9 +307,10 @@ def parse_cmdline(argv):
             BubBobGame.Debug = 1
         elif key == '--port':
             portname, _, portvalue = value.partition('=')
-            if portname not in ('LISTEN', 'HTTP', 'PING'):
-                sys.exit('bb.py: unknown port type in --port %s (LISTEN '
-                         'or HTTP)' % value)
+            if portname not in ('LISTEN', 'HTTP', 'PING', 'WEBSOCKET',
+                                'WEBRTC'):
+                sys.exit('bb.py: unknown port type in --port %s (LISTEN, '
+                         'HTTP, WEBSOCKET or WEBRTC)' % value)
             if not portvalue.isdigit() or not 0 < int(portvalue) < 65536:
                 sys.exit('bb.py: bad port number in --port %s' % value)
             import msgstruct
